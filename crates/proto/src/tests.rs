@@ -300,7 +300,9 @@ fn general_state() -> Value {
             "dnsHijack": [],
             "mtu": 9000
         },
-        "selections": {}
+        "selections": {},
+        "uploadLimit": 0,
+        "downloadLimit": 0
     })
 }
 

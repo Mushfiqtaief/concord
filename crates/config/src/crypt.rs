@@ -1,13 +1,38 @@
 use std::borrow::Cow;
 use std::io::BufReader;
+use std::sync::RwLock;
 
 use age::armor::ArmoredReader;
 use age::{Decryptor, Identity, IdentityFile};
 use concord_common::budget::{BudgetExceeded, read_to_vec_bounded};
+use concord_common::sync::{read as rw_read, write as rw_write};
 
 use crate::error::{ConfigError, Result};
 
 pub const ARMOR_HEADER: &str = "-----BEGIN AGE ENCRYPTED FILE-----";
+
+static GLOBAL_SECRET_KEYS: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+pub fn set_global_secret_keys(key: &str) -> Result<()> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return Err(ConfigError::new("age secret key is empty"));
+    }
+    verify_secret_key(trimmed)?;
+    let mut keys = rw_write(&GLOBAL_SECRET_KEYS);
+    *keys = vec![trimmed.to_string()];
+    Ok(())
+}
+
+pub fn global_secret_keys() -> Vec<String> {
+    rw_read(&GLOBAL_SECRET_KEYS).clone()
+}
+
+#[cfg(test)]
+pub fn clear_global_secret_keys() {
+    let mut keys = rw_write(&GLOBAL_SECRET_KEYS);
+    keys.clear();
+}
 
 pub fn is_armored(data: &[u8]) -> bool {
     data.starts_with(ARMOR_HEADER.as_bytes())
@@ -61,7 +86,19 @@ pub fn decrypt_bytes_bounded<'a>(
         }
         return Ok(Cow::Borrowed(data));
     }
-    let identities = identities(secret_keys)?;
+    let global = if secret_keys.is_empty() {
+        global_secret_keys()
+    } else {
+        Vec::new()
+    };
+    let effective_refs: Vec<&str>;
+    let chosen_keys: &[&str] = if secret_keys.is_empty() && !global.is_empty() {
+        effective_refs = global.iter().map(String::as_str).collect();
+        &effective_refs
+    } else {
+        secret_keys
+    };
+    let identities = identities(chosen_keys)?;
     let decryptor = Decryptor::new_buffered(ArmoredReader::new(data))
         .map_err(|err| ConfigError::new(err.to_string()))?;
     let reader = decryptor
@@ -169,5 +206,19 @@ mod tests {
                 .map(|b| b.limit),
             Some(1024)
         );
+    }
+
+    #[test]
+    fn global_secret_key_validates_and_decrypts_in_ram() {
+        clear_global_secret_keys();
+        assert!(set_global_secret_keys("   ").is_err());
+        assert!(set_global_secret_keys("not-a-key").is_err());
+        let identity = x25519::Identity::generate();
+        let secret = identity.to_string();
+        let armored = age::encrypt_and_armor(&identity.to_public(), b"proxies: []\n").unwrap();
+        set_global_secret_keys(secret.expose_secret()).unwrap();
+        let plain = decrypt_bytes(armored.as_bytes(), &[]).unwrap();
+        assert_eq!(&*plain, b"proxies: []\n");
+        clear_global_secret_keys();
     }
 }

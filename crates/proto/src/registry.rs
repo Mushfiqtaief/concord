@@ -142,6 +142,12 @@ macro_rules! with_methods {
             { kind: unary, fun: profile_outbounds, name: "profile.outbounds", exec: Concurrent, params: $crate::types::ProfileParams, result: $crate::types::ProfileOutbounds, event: (), policy: None, cap: None }
             { kind: unary, fun: profile_build, name: "profile.build", exec: Concurrent, params: $crate::types::ProfileBuildParams, result: $crate::types::TextResult, event: (), policy: None, cap: None }
             { kind: unary, fun: profile_clear_effect, name: "profile.clearEffect", exec: Concurrent, params: $crate::types::ClearEffectParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: unary, fun: six_set_age_secret_key, name: "six.setAgeSecretKey", exec: Serial, params: $crate::types::SetAgeSecretKeyParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: unary, fun: six_connect_quic, name: "six.connectQuic", exec: Concurrent, params: $crate::types::SixConnectQuicParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: unary, fun: six_disconnect_quic, name: "six.disconnectQuic", exec: Concurrent, params: $crate::types::Empty, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: unary, fun: six_send_quic_event, name: "six.sendQuicEvent", exec: Concurrent, params: $crate::types::SixSendQuicEventParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: unary, fun: six_set_vpn_quic_state, name: "six.setVpnQuicState", exec: Concurrent, params: $crate::types::SixSetVpnStateParams, result: $crate::types::Empty, event: (), policy: None, cap: None }
+            { kind: stream, fun: six_quic_watch, name: "six.quicWatch", exec: Inline, params: $crate::types::SixQuicWatchParams, result: $crate::types::Empty, event: $crate::types::SixQuicEvent, policy: Resync, cap: None }
 
             { kind: unary, fun: proxy_groups, name: "proxy.groups", exec: Concurrent, params: $crate::types::Empty, result: $crate::types::ProxyGroups, event: (), policy: None, cap: None }
             { kind: stream, fun: proxy_watch, name: "proxy.watch", exec: Inline, params: $crate::types::ProxyWatchParams, result: $crate::types::ProxyGroups, event: $crate::types::ProxyDelta, policy: Latest, cap: None }

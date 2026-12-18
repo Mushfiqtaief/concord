@@ -338,21 +338,25 @@ fn start(
         return false;
     }
     let bytes = packet.len() as u64;
-    let unsent = match poll_inline(|cx| {
-        session
-            .inner
-            .poll_target_with(cx, None, &mut packet, target)
-    }) {
-        Poll::Ready(Ok(())) => {
-            session.registration.tracked().uploaded(bytes);
-            None
+    let unsent = if inner.pacer.is_upload_limited() {
+        Some((Queued::Polled(packet), target))
+    } else {
+        match poll_inline(|cx| {
+            session
+                .inner
+                .poll_target_with(cx, None, &mut packet, target)
+        }) {
+            Poll::Ready(Ok(())) => {
+                session.registration.tracked().uploaded(bytes);
+                None
+            }
+            Poll::Ready(Err(err)) if send_failed(inner, session, target.addr, &err) => {
+                session.overflow.clear();
+                return false;
+            }
+            Poll::Ready(Err(_)) => None,
+            Poll::Pending => Some((Queued::Polled(packet), target)),
         }
-        Poll::Ready(Err(err)) if send_failed(inner, session, target.addr, &err) => {
-            session.overflow.clear();
-            return false;
-        }
-        Poll::Ready(Err(_)) => None,
-        Poll::Pending => Some((Queued::Polled(packet), target)),
     };
     hand_over(inner, session, unsent.into_iter());
     true
@@ -447,6 +451,13 @@ async fn drain_overflow(inner: Arc<Inner>, session: Arc<Session>) {
         };
         let mut packet = queued.into_packet();
         let bytes = packet.len() as u64;
+        if inner.pacer.is_upload_limited()
+            && until_cancelled(&closed, inner.pacer.wait_upload(bytes))
+                .await
+                .is_none()
+        {
+            return session.overflow.clear();
+        }
         // Not `send_packet`: its second attempt would start in the same poll, unchecked.
         let wire = &session.inner;
         let dst = Address::Socket(target.addr);

@@ -26,6 +26,7 @@ mod profile;
 mod provider;
 pub use provider::ListedProxyProvider;
 mod proxy;
+mod six;
 #[cfg(test)]
 mod tests;
 mod tun;

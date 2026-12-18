@@ -471,6 +471,11 @@ impl EventBus {
 impl EventSink for EventBus {
     fn enabled(&self) -> bool {
         self.any.load(Ordering::Relaxed) > 0
+            || self
+                .engine
+                .get()
+                .and_then(Weak::upgrade)
+                .is_some_and(|e| e.six_quic().is_connected())
     }
 
     fn wants_connection_counters(&self) -> bool {
@@ -500,6 +505,11 @@ impl EventSink for EventBus {
                 }
             }
             EngineEvent::Request(record) => {
+                if let Some(engine) = self.engine.get().and_then(Weak::upgrade)
+                    && engine.six_quic().is_connected()
+                {
+                    engine.six_quic().on_connection_start(&record);
+                }
                 if self.conn.active() {
                     self.conn.each(|sub| sub.opened(record.clone()));
                 }
@@ -563,6 +573,11 @@ impl EventSink for EventBus {
     }
 
     fn closed(&self, record: &ConnRecord) {
+        if let Some(engine) = self.engine.get().and_then(Weak::upgrade)
+            && engine.six_quic().is_connected()
+        {
+            engine.six_quic().on_connection_close(record);
+        }
         self.settled(record, |sub, totals, end| {
             sub.closed(record.seq, totals, end)
         });

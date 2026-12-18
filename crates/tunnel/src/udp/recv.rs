@@ -43,6 +43,13 @@ pub(super) async fn receive_loop(inner: Arc<Inner>, session: Arc<Session>) {
                 packet.len(),
                 &from,
             );
+            if inner.pacer.is_download_limited()
+                && until_cancelled(&cancel, inner.pacer.wait_download(packet.len() as u64))
+                    .await
+                    .is_none()
+            {
+                break;
+            }
             if !write_back(&session, &cancel, &packet, &from).await {
                 break;
             }
@@ -72,6 +79,13 @@ pub(super) async fn receive_batches(
             return;
         };
         for (packet, from) in backlog {
+            if inner.pacer.is_download_limited()
+                && until_cancelled(cancel, inner.pacer.wait_download(packet.len() as u64))
+                    .await
+                    .is_none()
+            {
+                return;
+            }
             if !write_back(session, cancel, &packet, &from).await {
                 return;
             }
@@ -106,7 +120,7 @@ pub(super) fn take_batch(
             if session.cancelled() {
                 return Poll::Ready(None);
             }
-            if backlog.is_empty() {
+            if backlog.is_empty() && !inner.pacer.is_download_limited() {
                 let mut try_cx = Context::from_waker(std::task::Waker::noop());
                 if let Poll::Ready(result) = reply.poll_write_back(&mut try_cx, payload, &from) {
                     if !delivered(session, result) {

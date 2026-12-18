@@ -54,6 +54,8 @@ const SAMPLES: &[(&str, &str)] = &[
     ("memory-limit", "memory-limit: 104857600"),
     ("memory-safety-margin", "memory-safety-margin: 5242880"),
     ("memory-report-only", "memory-report-only: true"),
+    ("upload-limit", "upload-limit: 1048576"),
+    ("download-limit", "download-limit: 2097152"),
     ("external-controller", "external-controller: 127.0.0.1:9090"),
     ("secret", "secret: sample"),
     (

@@ -17,7 +17,7 @@ use concord_common::{
 };
 use concord_dns::Resolver;
 use concord_group::{Outbounds, Touch};
-use concord_net::LoopbackGuard;
+use concord_net::{LoopbackGuard, SpeedLimiter};
 use concord_platform::Platform;
 use concord_rules::RouteProgram;
 use concord_rules::geo::GeoStore;
@@ -267,6 +267,7 @@ pub(crate) struct Inner {
     pub nat: UdpNat,
     pub tasks: Tasks,
     pub interceptor: ArcSwapOption<InterceptorSlot>,
+    pub pacer: Arc<SpeedLimiter>,
     runtime: ArcSwapOption<Runtime>,
     status: AtomicU8,
     status_changed: Notify,
@@ -332,6 +333,7 @@ impl Tunnel {
                 nat: UdpNat::default(),
                 tasks,
                 interceptor: ArcSwapOption::empty(),
+                pacer: Arc::new(SpeedLimiter::default()),
                 runtime: ArcSwapOption::empty(),
                 status: AtomicU8::new(TunnelStatus::Suspended as u8),
                 status_changed: Notify::new(),
@@ -373,6 +375,14 @@ impl Tunnel {
     /// What a config's resolver dials its upstreams through, for the runtime built of it.
     pub fn dns_upstreams(&self) -> DnsUpstreams {
         DnsUpstreams::new(&self.inner)
+    }
+
+    pub fn set_upload_limit(&self, bytes_per_second: u64) {
+        self.inner.pacer.set_upload_limit(bytes_per_second);
+    }
+
+    pub fn set_download_limit(&self, bytes_per_second: u64) {
+        self.inner.pacer.set_download_limit(bytes_per_second);
     }
 
     pub fn set_status(&self, status: TunnelStatus) {

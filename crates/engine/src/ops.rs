@@ -149,6 +149,24 @@ pub(crate) fn configured_proxy(
         .find(|proxy| proxy.get("name").and_then(Value::as_str) == Some(name)))
 }
 
+pub fn set_age_secret_key(key: &str) -> Result<(), Failure> {
+    concord_config::crypt::set_global_secret_keys(key).map_err(Failure::Config)
+}
+
+pub async fn is_armored_profile(scope: CallerScope, path: String) -> bool {
+    let limit = concord_config::crypt::ARMOR_HEADER.len() as u64;
+    match read_within(&scope, &path, limit) {
+        Ok(bytes) => concord_config::crypt::is_armored(&bytes),
+        Err(_) => {
+            if let Ok(bytes) = read_within(&scope, &path, PROFILE_FILE_LIMIT) {
+                concord_config::crypt::is_armored(&bytes)
+            } else {
+                false
+            }
+        }
+    }
+}
+
 pub async fn decrypt_config(
     scope: CallerScope,
     path: String,

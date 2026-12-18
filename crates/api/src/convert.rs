@@ -478,6 +478,8 @@ pub fn general_state(view: GeneralView) -> GeneralState {
         },
         selections: view.selections.into_iter().collect(),
         fell_back: view.fell_back,
+        upload_limit: view.upload_limit,
+        download_limit: view.download_limit,
     }
 }
 

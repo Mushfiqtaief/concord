@@ -290,6 +290,8 @@ pub(crate) struct Globals {
     skip_cert_verify: bool,
     ip4p: bool,
     unified_delay: bool,
+    upload_limit: u64,
+    download_limit: u64,
     pub(super) mesh: Option<Arc<dyn MeshClaims>>,
 }
 
@@ -309,6 +311,8 @@ impl Globals {
             skip_cert_verify: options.skip_cert_verify,
             ip4p: profile.dialer_ip4p_convert,
             unified_delay: profile.general.unified_delay,
+            upload_limit: profile.general.upload_limit,
+            download_limit: profile.general.download_limit,
             mesh,
         }
     }
@@ -321,6 +325,8 @@ impl Globals {
             .options
             .unified_delay
             .store(self.unified_delay, Ordering::Relaxed);
+        shared.tunnel.set_upload_limit(self.upload_limit);
+        shared.tunnel.set_download_limit(self.download_limit);
     }
 }
 
@@ -347,6 +353,7 @@ pub(crate) struct Shared {
     pub scripts: Arc<concord_common::scripts::ScriptSlot>,
     pub mesh: Arc<concord_mesh::Mesh>,
     pub test_mesh: Option<Arc<dyn MeshClaims>>,
+    pub managed: AtomicBool,
 }
 
 /// Why a config could not be applied. Only the text reaches the host, as the failure message.

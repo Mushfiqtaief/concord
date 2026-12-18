@@ -75,6 +75,12 @@ impl Control {
         params: ProxyDefinitionParams,
     ) -> Result<ProxyDefinition, ApiError> {
         self.require_initialized()?;
+        if self.engine.is_managed() {
+            return Err(ApiError::rejected_because(
+                "restricted",
+                "managed profile content is not available",
+            ));
+        }
         match self
             .engine
             .proxy_definition(params.name.clone())

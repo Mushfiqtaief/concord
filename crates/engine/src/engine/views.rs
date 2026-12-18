@@ -169,6 +169,8 @@ impl Engine {
             },
             selections: Vec::new(),
             fell_back: applied.fell_back,
+            upload_limit: general.upload_limit,
+            download_limit: general.download_limit,
         }
     }
 

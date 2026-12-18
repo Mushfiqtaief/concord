@@ -15,6 +15,7 @@ pub(super) struct Candidate {
     pub(super) built: apply::Built,
     pub(super) limits: concord_mitm::Limits,
     pub(super) save: Option<Vec<u8>>,
+    pub(super) managed: bool,
     pub(super) rejected: Option<Failure>,
 }
 
@@ -32,18 +33,20 @@ impl Engine {
     ) -> Result<Candidate, Failure> {
         let keep_running = matches!(ports, peer_ports::Source::Profile) && previous.is_some();
         let loaded = match apply::read_profile(&self.shared, home, source).await? {
-            Ok((profile, save)) => Ok((self.mitm.resolve_limits(&profile.mitm)?, profile, save)),
+            Ok((profile, save, managed)) => {
+                Ok((self.mitm.resolve_limits(&profile.mitm)?, profile, save, managed))
+            }
             Err(err) => Err(err),
         };
         self.ensure_bootstrap(home).await?;
         let build =
             |profile| apply::build(&self.shared, previous, home, profile, selections, options);
-        let loaded = loaded.and_then(|(limits, profile, save)| {
+        let loaded = loaded.and_then(|(limits, profile, save, managed)| {
             let peers = (ports.ports(&profile)?, ports.ignored(&profile));
-            Ok((limits, profile, save, peers))
+            Ok((limits, profile, save, managed, peers))
         });
         let err = match loaded {
-            Ok((limits, profile, save, (peer_ports, ignored))) => match build(profile).await {
+            Ok((limits, profile, save, managed, (peer_ports, ignored))) => match build(profile).await {
                 Ok(mut built) => {
                     built.applied.peer_ports = peer_ports;
                     built.warnings.settled.extend(ignored);
@@ -51,6 +54,7 @@ impl Engine {
                         built,
                         limits,
                         save,
+                        managed,
                         rejected: None,
                     });
                 }
@@ -73,6 +77,7 @@ impl Engine {
             built,
             limits: concord_mitm::Limits::defaults(),
             save: None,
+            managed: false,
             rejected: Some(Failure::config_rejected(err)),
         })
     }

@@ -197,6 +197,8 @@ pub struct GeneralView {
     pub tun: TunView,
     pub selections: Vec<(String, String)>,
     pub fell_back: bool,
+    pub upload_limit: u64,
+    pub download_limit: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

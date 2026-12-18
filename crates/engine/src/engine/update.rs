@@ -40,6 +40,8 @@ pub struct UpdateRequest {
     pub geo_update_interval: Option<i64>,
     pub geox_url: BTreeMap<String, String>,
     pub options: Option<CoreOptions>,
+    pub upload_limit: Option<u64>,
+    pub download_limit: Option<u64>,
 }
 
 impl Engine {
@@ -49,6 +51,7 @@ impl Engine {
         self.shared.geo.reopen();
         self.shared.geo.store.set_dir(home.root());
         home.reclaim();
+        self.six_quic.set_home(home.root().to_path_buf());
         self.initialized.store(true, Ordering::SeqCst);
     }
 
@@ -277,6 +280,14 @@ impl Engine {
                 .unified_delay
                 .store(enabled, Ordering::Relaxed);
         }
+        if let Some(limit) = request.upload_limit {
+            general.upload_limit = limit;
+            self.shared.tunnel.set_upload_limit(limit);
+        }
+        if let Some(limit) = request.download_limit {
+            general.download_limit = limit;
+            self.shared.tunnel.set_download_limit(limit);
+        }
         let (mut moved, mut reset) = (false, false);
         if let Some(mode) = request.mode {
             moved = general.mode != mode;
@@ -429,6 +440,7 @@ impl Engine {
         built: crate::apply::Built,
         prepared_mitm: super::mitm::PreparedApply,
         save: Option<Vec<u8>>,
+        managed: bool,
         host_credential: Option<String>,
         on_committed: Option<super::OnCommitted>,
         controller: String,
@@ -455,7 +467,10 @@ impl Engine {
                 .is_running()
                 .then(|| self.watchdog_config_for_options(&merged_options, &applied));
             let watchdog = self.watchdog.prepare(next_watchdog);
-            if let Some(bytes) = save {
+            self.set_managed(managed);
+            if managed {
+                let _ = home.remove_file(home.join("config.yaml"));
+            } else if let Some(bytes) = save {
                 crate::apply::save_profile(&home, bytes).await?;
             }
             let selected = if restore_selections {

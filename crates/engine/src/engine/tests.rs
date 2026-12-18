@@ -437,7 +437,7 @@ async fn staged(
     let ticket = engine.life_ticket().unwrap();
     let (source, _) = engine.read_source(ticket, source).await.unwrap();
     match apply::read_profile(&engine.shared, home, source).await {
-        Ok(Ok((profile, _))) => Some(profile),
+        Ok(Ok((profile, _, _))) => Some(profile),
         _ => None,
     }
 }
@@ -1157,7 +1157,8 @@ async fn elevated_engine_callers_reject_hard_links_and_symlink_parents() {
             &home,
             ProfileSource::Merged {
                 path: ext_cfg.to_string_lossy().into_owned(),
-                overlay: "{}".into()
+                overlay: "{}".into(),
+                managed: false,
             }
         )
         .await
@@ -1174,7 +1175,8 @@ async fn elevated_engine_callers_reject_hard_links_and_symlink_parents() {
                     .join("config.yaml")
                     .to_string_lossy()
                     .into_owned(),
-                overlay: "{}".into()
+                overlay: "{}".into(),
+                managed: false,
             }
         )
         .await
@@ -2270,6 +2272,7 @@ async fn a_host_apply_still_reading_its_file_holds_up_no_shutdown() {
         let source = ProfileSource::Merged {
             path: fifo.to_str().unwrap().to_string(),
             overlay: "{}".into(),
+            managed: false,
         };
         async move {
             engine

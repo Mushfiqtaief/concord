@@ -59,6 +59,10 @@ dto! {
         /// True while the built-in empty fallback is in force after a rejected apply.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         pub fell_back: bool,
+        #[serde(default)]
+        pub upload_limit: u64,
+        #[serde(default)]
+        pub download_limit: u64,
     }
 }
 

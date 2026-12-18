@@ -95,8 +95,12 @@ pub enum ProfileSource {
     /// is empty or does not load changes nothing, and it is not written back.
     Started,
     /// A host's profile with its overlay merged over it, saved as the working profile once
-    /// installed.
-    Merged { path: String, overlay: String },
+    /// installed (unless `managed` or Age-encrypted).
+    Merged {
+        path: String,
+        overlay: String,
+        managed: bool,
+    },
     /// A whole profile that replaces the working one once installed. One that is empty or does
     /// not load changes nothing.
     Text(Vec<u8>),
@@ -222,6 +226,7 @@ pub struct Engine {
     /// provider's first load keeps its outcome to itself. Released when no
     /// apply holds it.
     answered: StdMutex<CancellationToken>,
+    six_quic: Arc<crate::six_quic::SixQuicManager>,
 }
 
 pub(crate) const NOT_INITIALIZED: &str = "not initialized";
@@ -280,6 +285,12 @@ impl Engine {
         let own = Tasks::current(tasks.clone(), CancellationToken::new());
         let table = ConnTable::new(events.clone(), own.clone());
         let tunnel = Tunnel::new(table.clone(), loopback_guard, own.clone());
+        let six_quic = crate::six_quic::SixQuicManager::new(
+            sockets.clone(),
+            table.clone(),
+            tunnel.live_dns(),
+            config.android,
+        );
         let options = Arc::new(ArcSwap::from_pointee(CoreOptions::default()));
         let fetcher = Arc::new(TunnelFetcher {
             tunnel: tunnel.clone(),
@@ -341,8 +352,26 @@ impl Engine {
             proxy_tasks,
             scripts: Arc::default(),
             test_mesh: mesh,
+            managed: AtomicBool::new(false),
         };
-        Arc::new_cyclic(|owner| Engine {
+        Arc::new_cyclic(|owner: &std::sync::Weak<Engine>| {
+            let weak_engine = owner.clone();
+            let stop_own = own.clone();
+            six_quic.set_stop_vpn_handler(Arc::new(move |_reason| {
+                let Some(engine) = weak_engine.upgrade() else {
+                    return;
+                };
+                stop_own.spawn_independent(async move {
+                    if engine.is_android() {
+                        #[cfg(unix)]
+                        engine.stop_vpn_tun().await;
+                    }
+                    if engine.is_running() {
+                        engine.stop_listeners().await;
+                    }
+                });
+            }));
+            Engine {
             initialized: AtomicBool::new(false),
             configured: AtomicBool::new(false),
             running: AtomicBool::new(false),
@@ -377,6 +406,8 @@ impl Engine {
             usage: Default::default(),
             host_credential: StdMutex::new(None),
             answered: StdMutex::new(released()),
+            six_quic,
+            }
         })
     }
 
@@ -439,7 +470,11 @@ impl Engine {
             ProfileSource::Started => (apply::Source::Started, None),
             ProfileSource::Text(bytes) => (apply::Source::Replacement(bytes), None),
             ProfileSource::File(file) => (apply::Source::Replacement(file.bytes), Some(file.home)),
-            ProfileSource::Merged { path, overlay } => {
+            ProfileSource::Merged {
+                path,
+                overlay,
+                managed,
+            } => {
                 // A request of an ended lifetime is refused without opening its file.
                 self.lifetime.still(ticket)?;
                 let name = path.clone();
@@ -450,6 +485,7 @@ impl Engine {
                     path,
                     read,
                     overlay,
+                    managed,
                 };
                 (source, Some(home))
             }
@@ -462,6 +498,18 @@ impl Engine {
 
     pub fn is_android(&self) -> bool {
         self.shared.android
+    }
+
+    pub fn is_managed(&self) -> bool {
+        self.shared.managed.load(Ordering::Acquire)
+    }
+
+    pub fn set_managed(&self, managed: bool) {
+        self.shared.managed.store(managed, Ordering::Release);
+    }
+
+    pub fn six_quic(&self) -> &Arc<crate::six_quic::SixQuicManager> {
+        &self.six_quic
     }
 
     /// The context a profile this engine applies is loaded in.
@@ -593,6 +641,7 @@ impl Engine {
             mut built,
             limits: mitm_limits,
             save,
+            managed,
             rejected,
         } = self
             .candidate(&home, source, &ports, &selections, &options, previous)
@@ -639,6 +688,7 @@ impl Engine {
                     built,
                     prepared_mitm,
                     save,
+                    managed,
                     host_credential,
                     on_committed,
                     controller,

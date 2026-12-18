@@ -731,6 +731,7 @@ rules:
             source: crate::ProfileSource::Merged {
                 path: base_path.to_str().unwrap().to_string(),
                 overlay: bad_cfg.to_string(),
+                managed: false,
             },
             selected: Default::default(),
             options: CoreOptions {
@@ -1321,7 +1322,7 @@ async fn mitm_old_gen_download_finishing_inside_a_setup_never_reaches_the_new_pr
     );
     std::fs::write(home.path().join("config.yaml"), cfg_b).unwrap();
     let home_dir = engine.home().unwrap();
-    let (profile_b, _) =
+    let (profile_b, _, _) =
         crate::apply::read_profile(&engine.shared, &home_dir, crate::apply::Source::Working)
             .await
             .unwrap()
@@ -2096,7 +2097,7 @@ rules:
     )
     .unwrap();
     let home_dir = engine.home().unwrap();
-    let (profile, _) =
+    let (profile, _, _) =
         crate::apply::read_profile(&engine.shared, &home_dir, crate::apply::Source::Working)
             .await
             .unwrap()

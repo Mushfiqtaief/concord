@@ -304,25 +304,27 @@ pub(super) fn send_batch(inner: &Arc<Inner>, session: &Arc<Session>, datagrams: 
     let Some(mut rest) = claimed else {
         return;
     };
-    while !rest.is_empty() {
-        if session.cancelled() {
-            return session.overflow.clear();
-        }
-        match poll_inline(|cx| session.inner.poll_send_batch(cx, rest)) {
-            Poll::Ready(Ok(sent)) if sent > 0 => {
-                let (done, left) = rest.split_at(sent.min(rest.len()));
-                let bytes = done.iter().map(|datagram| datagram.payload.len() as u64);
-                session.registration.tracked().uploaded(bytes.sum());
-                rest = left;
+    if !inner.pacer.is_upload_limited() {
+        while !rest.is_empty() {
+            if session.cancelled() {
+                return session.overflow.clear();
             }
-            Poll::Ready(Ok(_)) | Poll::Pending => break,
-            Poll::Ready(Err(err)) => {
-                if let Some(datagram) = rest.first()
-                    && send_failed(inner, session, datagram.dst, &err)
-                {
-                    return session.overflow.clear();
+            match poll_inline(|cx| session.inner.poll_send_batch(cx, rest)) {
+                Poll::Ready(Ok(sent)) if sent > 0 => {
+                    let (done, left) = rest.split_at(sent.min(rest.len()));
+                    let bytes = done.iter().map(|datagram| datagram.payload.len() as u64);
+                    session.registration.tracked().uploaded(bytes.sum());
+                    rest = left;
                 }
-                rest = rest.get(1..).unwrap_or_default();
+                Poll::Ready(Ok(_)) | Poll::Pending => break,
+                Poll::Ready(Err(err)) => {
+                    if let Some(datagram) = rest.first()
+                        && send_failed(inner, session, datagram.dst, &err)
+                    {
+                        return session.overflow.clear();
+                    }
+                    rest = rest.get(1..).unwrap_or_default();
+                }
             }
         }
     }

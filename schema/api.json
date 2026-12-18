@@ -208,6 +208,78 @@
       }
     },
     {
+      "name": "six.setAgeSecretKey",
+      "kind": "unary",
+      "exec": "serial",
+      "params": {
+        "$ref": "#/$defs/SetAgeSecretKeyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "six.connectQuic",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/SixConnectQuicParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "six.disconnectQuic",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "six.sendQuicEvent",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/SixSendQuicEventParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "six.setVpnQuicState",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/SixSetVpnStateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "six.quicWatch",
+      "kind": "stream",
+      "exec": "inline",
+      "params": {
+        "$ref": "#/$defs/SixQuicWatchParams"
+      },
+      "snapshot": {
+        "$ref": "#/$defs/Empty"
+      },
+      "stream": {
+        "policy": "resync",
+        "event": {
+          "$ref": "#/$defs/SixQuicEvent"
+        }
+      }
+    },
+    {
       "name": "proxy.groups",
       "kind": "unary",
       "exec": "concurrent",
@@ -2089,6 +2161,11 @@
             }
           ],
           "description": "The ports tailnet peers may reach on this device's loopback, whole: absent opens\nnone. A core a host drives takes them from here only, never from the profile."
+        },
+        "managed": {
+          "type": "boolean",
+          "description": "Marks the profile as managed so decrypted YAML is never written to disk or exported.",
+          "default": false
         }
       }
     },
@@ -2429,6 +2506,22 @@
               "type": "null"
             }
           ]
+        },
+        "uploadLimit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "downloadLimit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "description": "An absent field keeps the value in force."
@@ -2638,6 +2731,18 @@
         "fellBack": {
           "type": "boolean",
           "description": "True while the built-in empty fallback is in force after a rejected apply."
+        },
+        "uploadLimit": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "downloadLimit": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
         }
       },
       "required": [
@@ -2994,6 +3099,109 @@
       },
       "required": [
         "profileId"
+      ]
+    },
+    "SetAgeSecretKeyParams": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "SixConnectQuicParams": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "token"
+      ]
+    },
+    "SixSendQuicEventParams": {
+      "type": "object",
+      "properties": {
+        "payload": true
+      },
+      "required": [
+        "payload"
+      ]
+    },
+    "SixSetVpnStateParams": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "active"
+      ]
+    },
+    "SixQuicWatchParams": {
+      "type": "object",
+      "properties": {
+        "options": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WatchOptions": {
+      "type": "object",
+      "properties": {
+        "credit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Batches the server may send before the next `$/credit`. Default 4."
+        },
+        "maxBatchMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How long a batch may collect events. Default 16."
+        },
+        "maxBatchBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Size at which a batch is sent at once. Default 51200."
+        }
+      },
+      "description": "Options every stream method accepts beside its own parameters."
+    },
+    "SixQuicEvent": {
+      "type": "object",
+      "properties": {
+        "payload": true
+      },
+      "required": [
+        "payload"
       ]
     },
     "ProxyGroups": {

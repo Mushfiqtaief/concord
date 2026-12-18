@@ -30,6 +30,9 @@ concord-rules = { workspace = true }
 concord-tls = { workspace = true }
 concord-tun = { workspace = true }
 concord-tunnel = { workspace = true }
+quinn = { workspace = true }
+rand = { workspace = true }
+rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 socket2 = { workspace = true }
 async-trait = { workspace = true }
@@ -37,7 +40,6 @@ bytes = { workspace = true }
 flate2 = { workspace = true }
 http = { workspace = true }
 md-5 = { workspace = true }
-rand = { workspace = true }
 time = { workspace = true }
 url = { workspace = true }
 tokio ={ workspace = true, features = ["full"] }
@@ -64,9 +66,7 @@ concord-test-support = { workspace = true }
 concord-tun = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["full", "test-util"] }
-quinn = { workspace = true }
 rcgen = { workspace = true }
-rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 tokio-rustls = { workspace = true }
 tracing-subscriber = { workspace = true }

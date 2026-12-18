@@ -277,6 +277,21 @@ impl TunDevice {
         {
             builder = builder.offload(offload).multi_queue(queues > 1);
         }
+        #[cfg(windows)]
+        {
+            const SIX_WINTUN_NAME: &str = "Interface for SiX Network";
+            builder = builder.description(SIX_WINTUN_NAME);
+            let name = match options.device_name(crate::route::Os::current()) {
+                Some(n) if !matches!(n, "FlClash" | "SiX" | "Meta") => n,
+                _ => SIX_WINTUN_NAME,
+            };
+            builder = builder.name(name);
+            builder = builder.wintun_file(wintun_path(options)?);
+            if options.auto_route {
+                builder = builder.metric(0);
+            }
+        }
+        #[cfg(not(windows))]
         match options.device_name(crate::route::Os::current()) {
             Some(name) => builder = builder.name(name),
             None => {
@@ -285,13 +300,6 @@ impl TunDevice {
                         "tun device name {name} is not a utun unit; the system names it"
                     );
                 }
-            }
-        }
-        #[cfg(windows)]
-        {
-            builder = builder.wintun_file(wintun_path(options)?);
-            if options.auto_route {
-                builder = builder.metric(0);
             }
         }
         if let Some(first) = options.inet4_address.first()

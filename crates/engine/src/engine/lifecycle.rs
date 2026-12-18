@@ -99,6 +99,7 @@ impl Engine {
         self.watchdog.stop();
         self.shared.mesh.halt();
         self.set_running(false);
+        self.six_quic.shutdown();
         self.mitm.shutdown().await;
         self.route.watch(false);
         self.listeners.stop_all(&self.own).await;

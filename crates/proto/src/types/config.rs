@@ -145,6 +145,36 @@ dto! {
         /// none. A core a host drives takes them from here only, never from the profile.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub tailscale_inbound: Option<TailscaleInbound>,
+        /// Marks the profile as managed so decrypted YAML is never written to disk or exported.
+        #[serde(default)]
+        pub managed: bool,
+    }
+
+    pub struct SetAgeSecretKeyParams {
+        pub key: String,
+    }
+
+    pub struct SixConnectQuicParams {
+        pub url: String,
+        pub token: String,
+    }
+
+    pub struct SixSendQuicEventParams {
+        pub payload: Json,
+    }
+
+    pub struct SixSetVpnStateParams {
+        pub active: bool,
+    }
+
+    #[derive(Default)]
+    pub struct SixQuicWatchParams {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub options: Option<super::WatchOptions>,
+    }
+
+    pub struct SixQuicEvent {
+        pub payload: Json,
     }
 
     /// Ports of the node's own tailnet addresses, each leading to the same port of loopback.
@@ -257,6 +287,10 @@ dto! {
         pub geox_url: BTreeMap<String, String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub options: Option<Options>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub upload_limit: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub download_limit: Option<u64>,
     }
 
     pub struct ConfigValidateParams {

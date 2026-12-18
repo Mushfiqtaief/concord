@@ -9,7 +9,7 @@ use super::{ApplyError, Shared, capabilities};
 use crate::error::Failure;
 use crate::ops::{LoadContext, PROFILE_FILE_LIMIT, on_parse_stack};
 
-type Staged = Result<(RawConfig, Option<Vec<u8>>), ApplyError>;
+type Staged = Result<(RawConfig, Option<Vec<u8>>, bool), ApplyError>;
 
 /// A [`ProfileSource`](crate::ProfileSource) once every file its caller names has been read.
 pub(crate) enum Source {
@@ -19,6 +19,7 @@ pub(crate) enum Source {
         path: String,
         read: io::Result<Vec<u8>>,
         overlay: String,
+        managed: bool,
     },
     Replacement(Vec<u8>),
 }
@@ -33,13 +34,18 @@ fn replacement(bytes: &[u8]) -> Result<RawConfig, Failure> {
     concord_config::parse_raw(bytes).map_err(Failure::Config)
 }
 
-fn merged(path: String, read: io::Result<Vec<u8>>, overlay: &str) -> Staged {
+fn merged(path: String, read: io::Result<Vec<u8>>, overlay: &str, managed: bool) -> Staged {
     let source_bytes = read.map_err(|source| ApplyError::Open { path, source })?;
+    let effective_managed = managed || concord_config::crypt::is_armored(&source_bytes);
     let merged = concord_config::merge_document(&source_bytes, overlay, None)?;
     drop(source_bytes);
     let raw = RawConfig::from_document(merged)?;
-    let text = concord_config::raw_to_yaml(&raw);
-    Ok((raw, Some(text.into_bytes())))
+    let save = if effective_managed {
+        None
+    } else {
+        Some(concord_config::raw_to_yaml(&raw).into_bytes())
+    };
+    Ok((raw, save, effective_managed))
 }
 
 fn working(home: &HomeDir, path: &std::path::Path) -> Staged {
@@ -48,7 +54,8 @@ fn working(home: &HomeDir, path: &std::path::Path) -> Staged {
         path: path.display().to_string(),
         source: err,
     })?;
-    Ok((concord_config::parse_raw(&bytes)?, None))
+    let effective_managed = concord_config::crypt::is_armored(&bytes);
+    Ok((concord_config::parse_raw(&bytes)?, None, effective_managed))
 }
 
 /// The profile and the text to save as the working profile once it is installed. A profile that
@@ -58,7 +65,7 @@ pub(crate) async fn read_profile(
     shared: &Shared,
     home: &Arc<HomeDir>,
     source: Source,
-) -> Result<Result<(Profile, Option<Vec<u8>>), ApplyError>, Failure> {
+) -> Result<Result<(Profile, Option<Vec<u8>>, bool), ApplyError>, Failure> {
     let android = shared.android;
     let home = home.clone();
     on_parse_stack(move || {
@@ -69,18 +76,32 @@ pub(crate) async fn read_profile(
                 path,
                 read,
                 overlay,
-            } => (merged(path, read, &overlay), false),
-            Source::Replacement(bytes) => (Ok((replacement(&bytes)?, Some(bytes))), true),
+                managed,
+            } => (merged(path, read, &overlay, managed), false),
+            Source::Replacement(bytes) => {
+                let effective_managed = concord_config::crypt::is_armored(&bytes);
+                let save = (!effective_managed).then_some(bytes);
+                let raw = match &save {
+                    Some(b) => replacement(b)?,
+                    None => {
+                        return Ok(Err(ApplyError::Config(concord_config::ConfigError::new(
+                            "encrypted replacement profile is restricted",
+                        ))));
+                    }
+                };
+                (Ok((raw, save, effective_managed)), true)
+            }
             Source::Started => {
                 let read = home.read_bounded(&path, PROFILE_FILE_LIMIT);
                 let bytes = read.map_err(|source| Failure::Open {
                     path: path.display().to_string(),
                     source,
                 })?;
-                (Ok((replacement(&bytes)?, None)), true)
+                let effective_managed = concord_config::crypt::is_armored(&bytes);
+                (Ok((replacement(&bytes)?, None, effective_managed)), true)
             }
         };
-        let (raw, save) = match staged {
+        let (raw, save, effective_managed) = match staged {
             Ok(staged) => staged,
             Err(err) => return Ok(Err(err)),
         };
@@ -89,7 +110,7 @@ pub(crate) async fn read_profile(
             android,
         };
         match load(raw, &context) {
-            Ok(profile) => Ok(Ok((profile, save))),
+            Ok(profile) => Ok(Ok((profile, save, effective_managed))),
             Err(err) if replaces => Err(Failure::Config(err)),
             Err(err) => Ok(Err(ApplyError::from(err))),
         }

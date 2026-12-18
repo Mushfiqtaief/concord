@@ -175,6 +175,7 @@ impl Engine {
 
     pub(super) async fn start_admitted(&self, state: &Option<Applied>) {
         self.set_running(true);
+        self.six_quic.set_vpn_active(true);
         if let Some(applied) = state.as_ref() {
             if applied.mesh.is_some() {
                 let _ = self
@@ -224,6 +225,7 @@ impl Engine {
         self.watchdog.stop();
         self.shared.mesh.halt();
         self.set_running(false);
+        self.six_quic.set_vpn_active(false);
         self.listeners.stop_all(&self.own).await;
         self.faults.set_listeners(Vec::new());
         if !self.shared.android {

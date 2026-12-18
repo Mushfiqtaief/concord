@@ -193,6 +193,7 @@ struct Half {
     total: u64,
     need_flush: bool,
     bulk: Bulk,
+    allow_direct: bool,
 }
 
 impl Half {
@@ -207,6 +208,7 @@ impl Half {
             total: 0,
             need_flush: false,
             bulk: Bulk::Unused,
+            allow_direct: true,
         }
     }
 
@@ -409,6 +411,9 @@ impl Half {
         R: Stream + ?Sized,
         W: Stream + ?Sized,
     {
+        if !self.allow_direct {
+            return Poll::Ready(Ok(DirectStep::Fallthrough));
+        }
         debug_assert!(
             reader.tcp().is_none() || reader.direct().is_none(),
             "a stream must not expose both tcp() and direct()"
@@ -662,6 +667,16 @@ pub async fn relay(
     meter: &dyn Meter,
     cancel: &CancellationToken,
 ) -> RelayOutcome {
+    relay_paced(a, b, meter, cancel, None).await
+}
+
+pub async fn relay_paced(
+    a: BoxStream,
+    b: BoxStream,
+    meter: &dyn Meter,
+    cancel: &CancellationToken,
+    pacer: Option<&crate::SpeedLimiter>,
+) -> RelayOutcome {
     let (mut a, mut b) = (Some(a), Some(b));
     let (mut up, mut down) = (Half::new(), Half::new());
     let mut cancelled = pin!(cancel.cancelled());
@@ -670,6 +685,8 @@ pub async fn relay(
     let mut attached: Option<Handover> = None;
     let mut attach_off = false;
     let mut ticker: Option<Pin<Box<Sleep>>> = None;
+    let mut up_sleep: Option<Pin<Box<Sleep>>> = None;
+    let mut down_sleep: Option<Pin<Box<Sleep>>> = None;
     let mut first_finished = None;
 
     let end = poll_fn(|cx| {
@@ -679,7 +696,10 @@ pub async fn relay(
             }
             return Poll::Ready(RelayEnd::Cancelled);
         }
-        if attached.is_none() && !attach_off && up.idle() && down.idle() {
+        let up_limited = pacer.is_some_and(crate::SpeedLimiter::is_upload_limited);
+        let down_limited = pacer.is_some_and(crate::SpeedLimiter::is_download_limited);
+        let any_limited = up_limited || down_limited;
+        if !any_limited && attached.is_none() && !attach_off && up.idle() && down.idle() {
             match attach(&mut a, &mut b) {
                 Attach::Taken(handle, stack_first) => {
                     attached = Some(Handover {
@@ -722,7 +742,19 @@ pub async fn relay(
                 return Poll::Pending;
             };
             let mut progressed = false;
-            if !up.finished() {
+            let up_waiting = if let Some(s) = up_sleep.as_mut() {
+                if s.as_mut().poll(cx).is_ready() {
+                    up_sleep = None;
+                    false
+                } else {
+                    true
+                }
+            } else {
+                false
+            };
+            if !up.finished() && !up_waiting {
+                up.allow_direct = !up_limited;
+                let before = up.total;
                 match up.poll(cx, &mut *a, &mut *b, &on_upload) {
                     Poll::Ready(Err(fault)) => {
                         return Poll::Ready(fault.end(Direction::Upload, &up));
@@ -733,8 +765,29 @@ pub async fn relay(
                     }
                     Poll::Pending => {}
                 }
+                let moved = up.total.saturating_sub(before);
+                if moved > 0
+                    && let Some(delay) = pacer.and_then(|p| p.reserve_upload(moved))
+                {
+                    let mut timer = Box::pin(sleep(delay));
+                    if timer.as_mut().poll(cx).is_pending() {
+                        up_sleep = Some(timer);
+                    }
+                }
             }
-            if !down.finished() {
+            let down_waiting = if let Some(s) = down_sleep.as_mut() {
+                if s.as_mut().poll(cx).is_ready() {
+                    down_sleep = None;
+                    false
+                } else {
+                    true
+                }
+            } else {
+                false
+            };
+            if !down.finished() && !down_waiting {
+                down.allow_direct = !down_limited;
+                let before = down.total;
                 match down.poll(cx, &mut *b, &mut *a, &on_download) {
                     Poll::Ready(Err(fault)) => {
                         return Poll::Ready(fault.end(Direction::Download, &up));
@@ -744,6 +797,15 @@ pub async fn relay(
                         first_finished.get_or_insert(Direction::Download);
                     }
                     Poll::Pending => {}
+                }
+                let moved = down.total.saturating_sub(before);
+                if moved > 0
+                    && let Some(delay) = pacer.and_then(|p| p.reserve_download(moved))
+                {
+                    let mut timer = Box::pin(sleep(delay));
+                    if timer.as_mut().poll(cx).is_pending() {
+                        down_sleep = Some(timer);
+                    }
                 }
             }
             if up.finished() && down.finished() {

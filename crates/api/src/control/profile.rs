@@ -55,6 +55,14 @@ impl Control {
         &self,
         params: ProfileBuildParams,
     ) -> Result<TextResult, ApiError> {
+        if self.engine.is_managed()
+            || ops::is_armored_profile(self.read_scope(), params.profile.path.clone()).await
+        {
+            return Err(ApiError::rejected_because(
+                "restricted",
+                "managed profile content is not available",
+            ));
+        }
         let merged = ops::merge_profile(
             self.read_scope(),
             params.profile.path,
@@ -63,6 +71,15 @@ impl Control {
         .await
         .map_err(data_error)?;
         self.text_result(params.output, merged)
+    }
+
+    pub(super) async fn six_set_age_secret_key(
+        &self,
+        params: SetAgeSecretKeyParams,
+    ) -> Result<Empty, ApiError> {
+        ops::set_age_secret_key(&params.key)
+            .map_err(|err| ApiError::invalid_field("key", err.to_string()))?;
+        Ok(Empty {})
     }
 
     pub(super) async fn profile_clear_effect(

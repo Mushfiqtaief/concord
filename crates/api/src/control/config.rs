@@ -164,6 +164,7 @@ impl Control {
                 overlay: overlay
                     .map(|overlay| overlay.to_string())
                     .unwrap_or_default(),
+                managed: params.managed,
             },
             (None, Some(_)) => {
                 return Err(ApiError::invalid_field(
@@ -354,6 +355,8 @@ impl Control {
             geo_update_interval: params.geo_update_interval,
             geox_url: params.geox_url,
             options: params.options.map(core_options),
+            upload_limit: params.upload_limit,
+            download_limit: params.download_limit,
         };
         self.commit_config_update(ticket, Origin::Host, request, host)
             .await
@@ -438,18 +441,26 @@ impl Control {
 
     pub(super) async fn config_decrypt(
         &self,
-        params: ConfigDecryptParams,
+        _params: ConfigDecryptParams,
     ) -> Result<TextResult, ApiError> {
-        let text = ops::decrypt_config(self.read_scope(), params.profile.path, params.key)
-            .await
-            .map_err(data_error)?;
-        self.text_result(params.output, text)
+        Err(ApiError::rejected_because(
+            "restricted",
+            "managed profile content is not available",
+        ))
     }
 
     pub(super) async fn config_read(
         &self,
         params: ConfigReadParams,
     ) -> Result<ConfigReadResult, ApiError> {
+        if self.engine.is_managed()
+            || ops::is_armored_profile(self.read_scope(), params.profile.path.clone()).await
+        {
+            return Err(ApiError::rejected_because(
+                "restricted",
+                "managed profile content is not available",
+            ));
+        }
         let mut config = ops::read_config(self.read_scope(), params.profile.path)
             .await
             .map_err(data_error)?;

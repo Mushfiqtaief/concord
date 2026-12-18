@@ -152,6 +152,7 @@ async fn an_overlay_cannot_add_ports_to_a_hosts_core() {
             path: path.to_str().unwrap().to_owned(),
             overlay: r#"{"mesh":{"tailscale":{"enable":true,"ephemeral":true,"inbound":{"tcp":[2222]}}}}"#
                 .to_owned(),
+            managed: false,
         },
         ..setup_request()
     };

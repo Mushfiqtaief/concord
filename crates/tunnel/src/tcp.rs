@@ -17,7 +17,7 @@ use concord_common::{
 };
 use concord_dns::UpstreamLookup;
 use concord_group::{SmartFlow, Touch};
-use concord_net::{Direction, Meter, RelayEnd, RelayOutcome, relay};
+use concord_net::{Direction, Meter, RelayEnd, RelayOutcome, relay_paced};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::time::{Instant, timeout_at};
 use tokio_util::future::FutureExt as _;
@@ -101,11 +101,11 @@ pub(crate) async fn handle(
                 tracked,
                 flow: &tap,
             };
-            let outcome = relay(local, remote, &meter, &cancel).await;
+            let outcome = relay_paced(local, remote, &meter, &cancel, Some(&inner.pacer)).await;
             tap.finish(flow_end(&outcome, tracked.record.start));
             outcome
         }
-        None => relay(local, remote, &TrackedMeter(tracked), &cancel).await,
+        None => relay_paced(local, remote, &TrackedMeter(tracked), &cancel, Some(&inner.pacer)).await,
     };
     tracked.record.set_end(end_of(&outcome));
 }

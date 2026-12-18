@@ -22,6 +22,7 @@ mod probe_env;
 mod proxy_tasks;
 mod resources;
 mod route;
+pub mod six_quic;
 mod trust;
 mod tun;
 mod usage;
@@ -47,6 +48,7 @@ pub use faults::{Service, ServiceFault};
 pub use oom::WatchdogConfig;
 pub use probe::{OutboundIpResult, ServiceItem};
 pub use route::RouteCounters;
+pub use six_quic::SixQuicManager;
 pub use tun::TunStartError;
 #[cfg(unix)]
 pub use tun::{InheritedTun, InheritedTunError};

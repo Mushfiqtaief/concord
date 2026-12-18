@@ -15,7 +15,7 @@ const FILE: &str = "wintun-0.14.1-amd64.dll";
 const FILE: &str = "wintun-0.14.1-arm64.dll";
 
 pub(crate) fn install() -> io::Result<PathBuf> {
-    let dir = program_files()?.join("Concord");
+    let dir = program_files()?.join(option_env!("CONCORD_PRODUCT_NAME").unwrap_or("SiX"));
     let path = dir.join(FILE);
     if holds_dll(&path) {
         return Ok(path);
