@@ -128,6 +128,7 @@ fn stages_of_a_large_profile() {
                 source: concord_engine::ProfileSource::Merged {
                     path: path.clone(),
                     overlay: "mixed-port: 0\n".to_string(),
+                    managed: false,
                 },
                 selected: Default::default(),
                 options: Default::default(),

@@ -471,7 +471,10 @@ impl SixQuicManager {
 
     fn handle_server_event(self: &Arc<Self>, msg: &Value) {
         let event = msg.get("event").and_then(Value::as_str).unwrap_or_default();
-        let can_play = msg.get("can_play").and_then(Value::as_bool).unwrap_or(false);
+        let can_play = msg
+            .get("can_play")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let blocked = event == "vpn_session_blocked"
             || (event == "vpn_session_state" && !can_play)
             || event == "logout";
@@ -785,7 +788,10 @@ impl SixQuicManager {
             app_name = process_basename(&record.meta.process_path).to_string();
         }
         #[cfg(windows)]
-        if let Some(stem) = app_name.strip_suffix(".exe").or_else(|| app_name.strip_suffix(".EXE")) {
+        if let Some(stem) = app_name
+            .strip_suffix(".exe")
+            .or_else(|| app_name.strip_suffix(".EXE"))
+        {
             app_name = stem.to_string();
         }
         if app_name.is_empty() && !record.meta.host.is_empty() {
@@ -806,13 +812,20 @@ impl SixQuicManager {
         let (host, port_str) = addr.rsplit_once(':')?;
         let host = host.trim_matches(['[', ']']);
         let port: u16 = port_str.parse().ok()?;
-        let ips = self
+        match self
             .dns
             .lookup(host, IpVersion::Dual, Initiator::Other)
             .await
-            .ok()?;
-        let ip = ips.first(IpVersion::Dual)?;
-        Some(SocketAddr::new(ip, port))
+        {
+            Ok(ips) => {
+                let ip = ips.first(IpVersion::Dual)?;
+                Some(SocketAddr::new(ip, port))
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotConnected => {
+                lookup_pre_config(host, port).await
+            }
+            Err(_) => None,
+        }
     }
 
     fn android_package_label(&self, package_name: &str) -> Option<String> {
@@ -832,6 +845,14 @@ impl SixQuicManager {
 
 fn process_basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "only called when live_dns reports NotConnected before any TUN/config runtime exists"
+)]
+async fn lookup_pre_config(host: &str, port: u16) -> Option<SocketAddr> {
+    tokio::net::lookup_host((host, port)).await.ok()?.next()
 }
 
 pub fn is_control_event(event: &str) -> bool {

@@ -75,6 +75,7 @@ async fn a_profile_a_merge_reads() {
     let source = ProfileSource::Merged {
         path: path.to_str().unwrap().to_string(),
         overlay: String::new(),
+        managed: false,
     };
     let err = setup_error(&engine, source).await;
     assert!(err.contains(REFUSED), "{err}");

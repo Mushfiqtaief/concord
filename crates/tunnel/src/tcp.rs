@@ -105,7 +105,16 @@ pub(crate) async fn handle(
             tap.finish(flow_end(&outcome, tracked.record.start));
             outcome
         }
-        None => relay_paced(local, remote, &TrackedMeter(tracked), &cancel, Some(&inner.pacer)).await,
+        None => {
+            relay_paced(
+                local,
+                remote,
+                &TrackedMeter(tracked),
+                &cancel,
+                Some(&inner.pacer),
+            )
+            .await
+        }
     };
     tracked.record.set_end(end_of(&outcome));
 }

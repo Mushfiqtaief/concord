@@ -169,8 +169,8 @@ dto! {
 
     #[derive(Default)]
     pub struct SixQuicWatchParams {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub options: Option<super::WatchOptions>,
+        #[serde(flatten)]
+        pub watch: super::WatchOptions,
     }
 
     pub struct SixQuicEvent {

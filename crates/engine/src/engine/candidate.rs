@@ -33,9 +33,12 @@ impl Engine {
     ) -> Result<Candidate, Failure> {
         let keep_running = matches!(ports, peer_ports::Source::Profile) && previous.is_some();
         let loaded = match apply::read_profile(&self.shared, home, source).await? {
-            Ok((profile, save, managed)) => {
-                Ok((self.mitm.resolve_limits(&profile.mitm)?, profile, save, managed))
-            }
+            Ok((profile, save, managed)) => Ok((
+                self.mitm.resolve_limits(&profile.mitm)?,
+                profile,
+                save,
+                managed,
+            )),
             Err(err) => Err(err),
         };
         self.ensure_bootstrap(home).await?;
@@ -46,20 +49,22 @@ impl Engine {
             Ok((limits, profile, save, managed, peers))
         });
         let err = match loaded {
-            Ok((limits, profile, save, managed, (peer_ports, ignored))) => match build(profile).await {
-                Ok(mut built) => {
-                    built.applied.peer_ports = peer_ports;
-                    built.warnings.settled.extend(ignored);
-                    return Ok(Candidate {
-                        built,
-                        limits,
-                        save,
-                        managed,
-                        rejected: None,
-                    });
+            Ok((limits, profile, save, managed, (peer_ports, ignored))) => {
+                match build(profile).await {
+                    Ok(mut built) => {
+                        built.applied.peer_ports = peer_ports;
+                        built.warnings.settled.extend(ignored);
+                        return Ok(Candidate {
+                            built,
+                            limits,
+                            save,
+                            managed,
+                            rejected: None,
+                        });
+                    }
+                    Err(err) => err,
                 }
-                Err(err) => err,
-            },
+            }
             Err(err) => err,
         };
         if keep_running {

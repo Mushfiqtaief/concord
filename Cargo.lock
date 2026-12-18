@@ -897,6 +897,7 @@ dependencies = [
 name = "concord-api"
 version = "0.1.0"
 dependencies = [
+ "age",
  "async-trait",
  "base64 0.23.1",
  "concord-common",

@@ -54,7 +54,11 @@ async fn applied(engine: &Arc<Engine>, base: Option<(String, String)>) -> Vec<St
     engine
         .setup(SetupRequest {
             source: match base {
-                Some((path, overlay)) => concord_engine::ProfileSource::Merged { path, overlay },
+                Some((path, overlay)) => concord_engine::ProfileSource::Merged {
+                    path,
+                    overlay,
+                    managed: false,
+                },
                 None => concord_engine::ProfileSource::Working,
             },
             selected: Default::default(),

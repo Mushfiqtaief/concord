@@ -3150,21 +3150,6 @@
     "SixQuicWatchParams": {
       "type": "object",
       "properties": {
-        "options": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WatchOptions"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "WatchOptions": {
-      "type": "object",
-      "properties": {
         "credit": {
           "type": [
             "integer",
