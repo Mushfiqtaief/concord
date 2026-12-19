@@ -175,6 +175,10 @@ pub fn c_compiler(
         }
         "windows" if target.arch == "arm64" => ("aarch64-w64-mingw32-clang".into(), Vec::new()),
         "windows" => ("gcc".into(), Vec::new()),
+        "android" if cfg!(windows) => match named {
+            Some(program) => unwrap_ndk_clang_cmd(program),
+            None => return Err("it names no C compiler for cgo".into()),
+        },
         _ => match named {
             Some(program) => (program.to_os_string(), Vec::new()),
             None if native => ("cc".into(), Vec::new()),
@@ -201,6 +205,23 @@ pub fn c_compiler(
         command: join_command(&words)?,
         link_flags,
     })
+}
+
+fn unwrap_ndk_clang_cmd(program: &OsStr) -> (OsString, Vec<String>) {
+    let path = Path::new(program);
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+        return (program.to_os_string(), Vec::new());
+    };
+    let Some(target) = name.strip_suffix("-clang.cmd") else {
+        return (program.to_os_string(), Vec::new());
+    };
+    if target.is_empty() {
+        return (program.to_os_string(), Vec::new());
+    }
+    (
+        path.with_file_name("clang.exe").into_os_string(),
+        vec![format!("--target={target}")],
+    )
 }
 
 /// The file a name or a path stands for as a program to start, searched for along `path` when

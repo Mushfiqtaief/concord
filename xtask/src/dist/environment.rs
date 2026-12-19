@@ -234,7 +234,7 @@ fn rustflags(
 }
 
 fn splits(path: &str) -> bool {
-    path.contains(char::is_whitespace)
+    path.contains(char::is_whitespace) || (cfg!(windows) && path.contains('&'))
 }
 
 #[cfg(test)]
