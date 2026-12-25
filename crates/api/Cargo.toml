@@ -31,7 +31,7 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 age = { workspace = true, features = ["legacy"] }
 async-trait = { workspace = true }
-concord-engine = { workspace = true, features = ["test-support"] }
+concord-engine = { workspace = true, features = ["script", "test-support"] }
 serde = { workspace = true }
 concord-test-support = { workspace = true }
 concord-platform = { workspace = true }

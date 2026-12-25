@@ -29,6 +29,14 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+          - os: ubuntu-24.04
+            host: x86_64-unknown-linux-gnu
+            target: x86_64-unknown-linux-musl
+            sha256: faeaf3c7c377cb4351490988d9a1c8fed7d403a5b8066e5103af5d4dd96450fe
+          - os: ubuntu-24.04
+            host: x86_64-unknown-linux-gnu
+            target: aarch64-unknown-linux-musl
+            sha256: 7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad
           - os: macos-latest
             target: x86_64-apple-darwin
             host: aarch64-apple-darwin
@@ -48,6 +56,29 @@ jobs:
 
       - uses: ./.github/actions/go
       - uses: ./.github/actions/ca-bundle
+
+      - name: Install musl toolchain
+        if: endsWith(matrix.target, '-linux-musl')
+        shell: bash
+        env:
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          rustup target add "$TARGET"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TARGET.tar.xz"
+          echo "$SHA256  tools.tar.xz" | sha256sum -c -
+          tar -xf tools.tar.xz
+          echo "$PWD/$TARGET/bin" >> "$GITHUB_PATH"
+          key=${TARGET//-/_}
+          {
+            echo "CC_$key=$TARGET-gcc"
+            echo "CXX_$key=$TARGET-g++"
+            echo "AR_$key=$TARGET-ar"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_$key=--sysroot=$PWD/$TARGET/$TARGET/sysroot"
+            echo "CARGO_TARGET_${key^^}_LINKER=$TARGET-gcc"
+            # Static musl cannot load the Tailscale or EasyTier shared libraries.
+            echo "CARGO_TARGET_${key^^}_RUSTFLAGS=-Ctarget-feature=-crt-static"
+          } >> "$GITHUB_ENV"
 
       - name: Install NASM
         if: matrix.os == 'windows-latest'
@@ -119,6 +150,23 @@ jobs:
           if [[ "$EASYTIER" == true ]]; then flags+=(--easytier); fi
           cargo run --locked -p xtask -- dist --target "$TARGET" --out dist "${flags[@]}"
 
+      # The userland comes from 24.04: ubuntu-latest's own glibc and libstdc++ may need AVX2.
+      - name: Start on a CPU without AVX
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" \
+            ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 bash -euc '
+            apt-get update -qq
+            apt-get install -qq -y qemu-user-static > /dev/null
+            printf "rules:\n  - MATCH,DIRECT\n" > /tmp/config.yaml
+            qemu-x86_64-static -cpu Westmere /dist/concord -t -c /tmp/config.yaml
+            # ld.so only warns about a library it cannot preload.
+            said=$(qemu-x86_64-static -cpu Westmere -E LD_PRELOAD=/dist/libconcord_tsnet.so /usr/bin/sleep 2 2>&1) ||
+              { echo "$said"; exit 1; }
+            if [ -n "$said" ]; then echo "$said"; exit 1; fi
+          '
+
       - name: Package
         shell: bash
         run: |
@@ -169,8 +217,8 @@ jobs:
         run: |
           tars=(concord-*.tar.gz) zips=(concord-*.zip) all=(concord-*)
           set -- "${tars[@]}" "${tars[@]%.tar.gz}" "${zips[@]}" "${zips[@]/%.zip/.exe}"
-          test "$#" -eq 12
-          test "${#all[@]}" -eq 12
+          test "$#" -eq 16
+          test "${#all[@]}" -eq 16
           sha256sum "$@" > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -194,8 +242,8 @@ jobs:
         run: |
           tars=(concord-*.tar.gz) zips=(concord-*.zip) all=(concord-*)
           set -- "${tars[@]}" "${tars[@]%.tar.gz}" "${zips[@]}" "${zips[@]/%.zip/.exe}"
-          test "$#" -eq 12
-          test "${#all[@]}" -eq 12
+          test "$#" -eq 16
+          test "${#all[@]}" -eq 16
           sha256sum "$@" | cmp - SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "${GITHUB_REF_NAME%%+*}" --notes "Unsigned binaries. macOS builds are not notarized." \

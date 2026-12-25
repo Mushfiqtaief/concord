@@ -13,11 +13,24 @@ use concord_common::{
     Change, CoreEvent, CoreOptions, EventSink, FindProcessMode, LogLevel, Origin, StateChange,
     TunnelMode,
 };
-use concord_engine::{Engine, EngineConfig, SetupRequest, TunPatch, UpdateRequest};
+use concord_engine::{
+    Engine, EngineConfig, Failure, GeneralPatch, SetupRequest, TunPatch, UpdateRequest,
+};
 use concord_platform::NativePlatform;
 use concord_test_support::notified_until;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+
+trait UpdateAs {
+    async fn update_as(&self, origin: Origin, request: UpdateRequest) -> Result<u64, Failure>;
+}
+
+impl UpdateAs for Arc<Engine> {
+    async fn update_as(&self, origin: Origin, request: UpdateRequest) -> Result<u64, Failure> {
+        let ticket = self.life_ticket()?;
+        self.update_with(ticket, origin, request, None).await
+    }
+}
 
 #[derive(Default)]
 struct Changes {
@@ -49,7 +62,7 @@ impl Rig {
         let changes = Arc::new(Changes::default());
         let engine = Engine::new(EngineConfig {
             sink: changes.clone(),
-            android: false,
+            host: concord_engine::HostProfile::native(),
             platform: Arc::new(NativePlatform::new()),
         });
         let home = tempfile::tempdir().unwrap();
@@ -63,6 +76,7 @@ impl Rig {
                 source: concord_engine::ProfileSource::Working,
                 selected: BTreeMap::new(),
                 options: CoreOptions::default(),
+                managed: false,
             })
             .await
             .unwrap();
@@ -87,10 +101,11 @@ impl Rig {
 }
 
 fn mode(mode: &str) -> UpdateRequest {
-    UpdateRequest {
+    GeneralPatch {
         mode: TunnelMode::parse(mode),
-        ..UpdateRequest::default()
+        ..GeneralPatch::default()
     }
+    .into()
 }
 
 const SELECT: &str = "mixed-port: 0
@@ -352,11 +367,11 @@ rules:
 fn patches() -> Vec<(&'static str, UpdateRequest)> {
     fn patch(
         name: &'static str,
-        set: impl FnOnce(&mut UpdateRequest),
+        set: impl FnOnce(&mut GeneralPatch),
     ) -> (&'static str, UpdateRequest) {
-        let mut request = UpdateRequest::default();
-        set(&mut request);
-        (name, request)
+        let mut patch = GeneralPatch::default();
+        set(&mut patch);
+        (name, patch.into())
     }
     let cidrs = || Some(vec!["192.168.0.0/16".parse().unwrap()]);
     vec![
@@ -429,6 +444,7 @@ async fn standalone_restore_respects_membership_and_the_profile_switch() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::from([("G".to_string(), "REJECT".to_string())]),
             options: CoreOptions::default(),
+            managed: false,
         })
     };
     let config = rig._home.path().join("config.yaml");
@@ -475,6 +491,7 @@ async fn a_home_taken_again_after_another_is_read_from_its_own_selection_file() 
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
     };
     let init = |home: &std::path::Path| {
@@ -513,6 +530,7 @@ async fn an_unreadable_selection_file_does_not_prevent_apply_or_reload() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
     };
     apply().await.unwrap();
@@ -537,6 +555,7 @@ async fn restoring_a_provider_pick_publishes_a_core_selection_after_apply() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
     };
     apply().await.unwrap();

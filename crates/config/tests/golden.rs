@@ -25,7 +25,7 @@ fn render(path: &std::path::Path) -> String {
 }
 
 #[test]
-fn config_read_matches_the_committed_output_of_every_synthetic_config() {
+fn a_parse_matches_the_committed_output_of_every_synthetic_config() {
     let bless = std::env::var_os("CONCORD_BLESS").is_some();
     let mut stale = Vec::new();
     for input in inputs() {

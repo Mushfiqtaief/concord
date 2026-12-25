@@ -12,6 +12,7 @@ use super::{Control, ControlOptions, Reload};
 use crate::bus::EventBus;
 
 mod peer_ports;
+mod route;
 
 fn embedded() -> Arc<Control> {
     control_with(ControlOptions::default())
@@ -21,7 +22,7 @@ fn control_with(options: ControlOptions) -> Arc<Control> {
     let bus = EventBus::new();
     let engine = Engine::new(EngineConfig {
         sink: bus.clone(),
-        android: false,
+        host: concord_engine::HostProfile::native(),
         platform: Arc::new(NativePlatform::new()),
     });
     Control::new(engine, bus, options)
@@ -37,18 +38,32 @@ async fn init(control: &Control, home: &Path) {
         .unwrap();
 }
 
-/// A config the engine takes and then fails on: the merged profile cannot be saved over a
+/// A config the engine takes and then fails on: what it was accepted as cannot be saved over a
 /// directory.
 fn unsavable(home: &Path) -> ConfigApplyParams {
     let profile = home.join("profile.yaml");
     std::fs::write(&profile, "rules:\n  - MATCH,DIRECT\n").unwrap();
-    let _ = std::fs::remove_file(home.join("config.yaml"));
-    std::fs::create_dir(home.join("config.yaml")).unwrap();
+    std::fs::create_dir(home.join("accepted.json")).unwrap();
     ConfigApplyParams {
-        profile: Some(ProfileRef {
+        source: ApplySource::Whole {
             path: profile.to_str().unwrap().to_string(),
-        }),
-        ..ConfigApplyParams::default()
+            setup: ApplySetup::default(),
+        },
+    }
+}
+
+/// The home's `config.yaml`, applied whole.
+fn whole(home: &Path) -> ConfigApplyParams {
+    whole_with(home, ApplySetup::default())
+}
+
+/// The home's `config.yaml`, applied whole with `setup`.
+fn whole_with(home: &Path, setup: ApplySetup) -> ConfigApplyParams {
+    ConfigApplyParams {
+        source: ApplySource::Whole {
+            path: home.join("config.yaml").to_str().unwrap().to_string(),
+            setup,
+        },
     }
 }
 
@@ -65,17 +80,17 @@ async fn a_config_the_engine_commits_clears_the_failure() {
     control
         .config_apply_as(Origin::Host, unsavable(home.path()))
         .await
-        .expect_err("the merged profile cannot be saved over a directory");
+        .expect_err("what the apply was accepted as cannot be saved over a directory");
     assert_eq!(shown(&control).0, EngineState::Failed);
 
-    std::fs::remove_dir(home.path().join("config.yaml")).unwrap();
+    std::fs::remove_dir(home.path().join("accepted.json")).unwrap();
     std::fs::write(
         home.path().join("config.yaml"),
         "rules:\n  - MATCH,DIRECT\n",
     )
     .unwrap();
     control
-        .config_apply_as(Origin::Host, ConfigApplyParams::default())
+        .config_apply_as(Origin::Host, whole(home.path()))
         .await
         .unwrap();
     assert_eq!(
@@ -122,7 +137,7 @@ async fn a_patch_the_engine_refuses_leaves_the_log_level() {
     )
     .unwrap();
     control
-        .config_apply_as(Origin::Host, ConfigApplyParams::default())
+        .config_apply_as(Origin::Host, whole(home.path()))
         .await
         .unwrap();
     let level = control.bus.gate().level();

@@ -201,7 +201,7 @@ impl Outbound for Hysteria {
     }
 }
 
-fn transport(opts: &HysteriaOpts) -> Transport {
+fn transport(opts: &HysteriaOpts, limit: Option<concord_common::QuicWindowLimit>) -> Transport {
     let (stream_window, conn_window) = if opts.recv_window == 0 {
         (STREAM_WINDOW, CONN_WINDOW)
     } else if opts.recv_window_conn == 0 {
@@ -222,6 +222,7 @@ fn transport(opts: &HysteriaOpts) -> Transport {
         streams: None,
         mtu_discovery: !opts.disable_mtu_discovery,
         congestion: None,
+        limit,
     }
 }
 
@@ -320,7 +321,7 @@ pub(crate) fn build(
         server_name: Some(server_name),
         crypto: tls,
         transport: LinkTransport::Switchable {
-            transport: transport(opts),
+            transport: transport(opts, ctx.quic_windows),
             initial: Arc::new(concord_quic::cubic()),
         },
         obfs,

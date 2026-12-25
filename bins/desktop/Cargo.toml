@@ -20,7 +20,7 @@ jemalloc = ["concord-platform/jemalloc", "dep:tikv-jemallocator"]
 [dependencies]
 concord-api = { workspace = true }
 concord-controller = { workspace = true }
-concord-engine = { workspace = true }
+concord-engine = { workspace = true, features = ["script"] }
 concord-ipc = { workspace = true }
 concord-platform = { workspace = true }
 concord-proto = { workspace = true }
@@ -35,6 +35,7 @@ log = { workspace = true, features = ["release_max_level_debug"] }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+concord-engine = { workspace = true, features = ["script", "test-support"] }
 concord-test-support = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }

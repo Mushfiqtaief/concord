@@ -53,7 +53,7 @@ impl Rig {
         let events = Arc::new(Events::default());
         let engine = Engine::new(EngineConfig {
             sink: events.clone(),
-            android: false,
+            host: concord_engine::HostProfile::native(),
             platform: Arc::new(NativePlatform::new()),
         });
         let home = tempfile::tempdir().unwrap();
@@ -75,6 +75,7 @@ impl Rig {
                 source: concord_engine::ProfileSource::Working,
                 selected: BTreeMap::new(),
                 options: CoreOptions::default(),
+                managed: false,
             })
             .await
             .unwrap();
@@ -251,6 +252,7 @@ async fn a_database_the_profile_needs_and_lacks_is_fetched_and_reported() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
         .await;
 
@@ -280,6 +282,7 @@ async fn an_asn_database_the_rules_lack_is_fetched_after_the_apply() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
         .await;
 
@@ -315,6 +318,7 @@ async fn a_database_dns_needs_and_lacks_is_fetched_and_reported() {
             source: concord_engine::ProfileSource::Working,
             selected: BTreeMap::new(),
             options: CoreOptions::default(),
+            managed: false,
         })
         .await;
 

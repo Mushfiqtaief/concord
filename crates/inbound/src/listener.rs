@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use concord_common::serve::{OnUdp, Protocol, UdpEndpointService};
-use concord_common::{Address, Special};
+use concord_common::{Address, InboundKind, Special};
 
 use crate::{ListenSpec, ListenerKind};
 
@@ -68,6 +68,19 @@ pub enum Service {
     Protocol(Protocol),
 }
 
+/// The protocol a service speaks to its clients. A port that comes to speak another is a new
+/// endpoint: a client part way through one protocol's handshake is never let in by another's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Speaks {
+    Http,
+    Socks,
+    Mixed,
+    Redir,
+    TProxy,
+    Tunnel,
+    Protocol(InboundKind),
+}
+
 /// The sockets a service needs; a change here or in the address rebinds the port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Sockets {
@@ -103,6 +116,18 @@ impl Sockets {
 }
 
 impl Service {
+    pub(crate) fn speaks(&self) -> Speaks {
+        match self {
+            Service::Http(_) => Speaks::Http,
+            Service::Socks { .. } => Speaks::Socks,
+            Service::Mixed { .. } => Speaks::Mixed,
+            Service::Redir { .. } => Speaks::Redir,
+            Service::TProxy { .. } => Speaks::TProxy,
+            Service::Tunnel { .. } => Speaks::Tunnel,
+            Service::Protocol(protocol) => Speaks::Protocol(protocol.kind),
+        }
+    }
+
     pub(crate) fn sockets(&self) -> Sockets {
         let (tcp, udp) = match self {
             Service::Http(_) | Service::Socks { .. } | Service::Mixed { .. } => {

@@ -190,7 +190,7 @@ impl EngineFixture {
     async fn new_async() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let engine = Engine::new(EngineConfig {
-            android: false,
+            host: crate::HostProfile::native(),
             platform: Arc::new(concord_platform::NativePlatform::default()) as Arc<dyn Platform>,
             sink: Arc::new(QuietSink) as Arc<dyn EventSink>,
         });
@@ -223,6 +223,7 @@ impl EngineFixture {
                 source: crate::ProfileSource::Working,
                 selected: Default::default(),
                 options,
+                managed: false,
             })
             .await
             .unwrap();
@@ -294,6 +295,7 @@ impl EngineFixture {
             tasks: self.engine.own.clone(),
             factory: Arc::new(SpyFactory(resets.clone())),
             extra_builtins: Vec::new(),
+            etag_support: true,
         };
         let spy_outbounds = Outbounds::build(&mut profile, deps).unwrap();
         let compile_env = concord_rules::CompileEnv::new(runtime.geo.clone(), Arc::default());
@@ -309,6 +311,7 @@ impl EngineFixture {
             scripts: runtime.scripts.clone(),
             upstreams: self.engine.shared.tunnel.dns_upstreams(),
             live: concord_tunnel::LiveOptions::default(),
+            refuse_all: false,
         });
         self.engine.shared.tunnel.install(spy_runtime);
         resets
@@ -349,6 +352,7 @@ fn empty_setup() -> SetupRequest {
         source: crate::ProfileSource::Working,
         selected: Default::default(),
         options: Default::default(),
+        managed: false,
     }
 }
 

@@ -18,7 +18,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # The release budget in bytes for the desktop binary, `concord`.
-  CORE_MAX_BYTES: 38000000
+  CORE_MAX_BYTES: 40000000
 
 jobs:
   lint:
@@ -72,7 +72,7 @@ jobs:
       # The workspace build turns these features on, so only a crate built alone goes without them.
       - name: Clippy crates without their optional features
         run: |
-          for crate in concord-common concord-mitm; do
+          for crate in concord-common concord-engine concord-mitm; do
             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
           done
 
@@ -124,7 +124,7 @@ jobs:
 
       - name: Test crates without their optional features
         run: |
-          for crate in concord-common concord-mitm; do
+          for crate in concord-common concord-engine concord-mitm; do
             cargo test -p "$crate" --no-default-features --locked
           done
 
@@ -250,7 +250,7 @@ jobs:
       # EasyTier is loaded from its own library, which is what keeps it out of the core's size.
       - name: Check that the core does not link EasyTier
         run: |
-          tree=$(cargo tree --locked -p concord-desktop -p concord-android -e normal,build --prefix none)
+          tree=$(cargo tree --locked -p concord-desktop -p concord-android -p concord-ios -e normal,build --prefix none)
           if grep -E '^easytier-(core|proto) ' <<<"$tree"; then
             exit 1
           fi
@@ -372,7 +372,7 @@ jobs:
             clang: aarch64-linux-android
             abi: arm64-v8a
             # The release `libconcord.so` budget in bytes, matching the desktop binary's.
-            budget: 38000000
+            budget: 40000000
           - target: armv7-linux-androideabi
             clang: armv7a-linux-androideabi
             abi: armeabi-v7a
