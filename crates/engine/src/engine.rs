@@ -397,8 +397,10 @@ impl Engine {
                         #[cfg(unix)]
                         engine.stop_vpn_tun().await;
                     }
-                    if engine.is_running() {
-                        engine.stop_listeners().await;
+                    if engine.is_running()
+                        && let Ok(ticket) = engine.life_ticket()
+                    {
+                        let _ = engine.stop_listeners_with(ticket).await;
                     }
                 });
             }));
